@@ -1,0 +1,294 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NEXUS - El último superviviente</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  touch-action: none;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #101b27;
+  font-family: Arial, sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+}
+
+#title {
+  position: fixed;
+  top: 15px;
+  left: 15px;
+  color: #8eeaff;
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 0 0 10px #00bfff;
+  pointer-events: none;
+}
+
+.controls {
+  position: fixed;
+  bottom: 25px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 25px;
+}
+
+.group {
+  display: flex;
+  gap: 12px;
+}
+
+button {
+  width: 65px;
+  height: 65px;
+  border: 2px solid #69dfff;
+  border-radius: 15px;
+  background: #102d45cc;
+  color: white;
+  font-size: 25px;
+  font-weight: bold;
+}
+
+button:active {
+  background: #1685aacc;
+}
+</style>
+</head>
+
+<body>
+
+<div id="title">NEXUS <small>0.1</small></div>
+
+<canvas id="game"></canvas>
+
+<div class="controls">
+  <div class="group">
+    <button id="left">◀</button>
+    <button id="right">▶</button>
+  </div>
+  <button id="jump">▲</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let W, H;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+// JUGADOR
+const player = {
+  x: 150,
+  y: 100,
+  w: 30,
+  h: 48,
+  vx: 0,
+  vy: 0,
+  speed: 3.5,
+  grounded: false
+};
+
+let camera = 0;
+let keys = {};
+let mobile = {left:false, right:false, jump:false};
+
+const groundY = 0.78;
+
+function terrain(x) {
+  return H * groundY +
+    Math.sin(x * 0.003) * 12 +
+    Math.sin(x * 0.009) * 5;
+}
+
+// CONTROLES DE TECLADO
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// CONTROLES TÁCTILES
+function bindButton(id, action) {
+  const button = document.getElementById(id);
+
+  button.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    mobile[action] = true;
+  });
+
+  function release(e) {
+    e.preventDefault();
+    mobile[action] = false;
+  }
+
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("pointerleave", release);
+}
+
+bindButton("left", "left");
+bindButton("right", "right");
+bindButton("jump", "jump");
+
+// ACTUALIZACIÓN
+function update() {
+  player.vx = 0;
+
+  if (keys["a"] || keys["arrowleft"] || mobile.left)
+    player.vx = -player.speed;
+
+  if (keys["d"] || keys["arrowright"] || mobile.right)
+    player.vx = player.speed;
+
+  const jump = keys[" "] || keys["w"] ||
+    keys["arrowup"] || mobile.jump;
+
+  if (jump && player.grounded) {
+    player.vy = -10;
+    player.grounded = false;
+  }
+
+  player.x += player.vx;
+
+  player.vy += 0.45;
+  player.y += player.vy;
+
+  const floor = terrain(player.x + player.w / 2);
+
+  if (player.y + player.h >= floor) {
+    player.y = floor - player.h;
+    player.vy = 0;
+    player.grounded = true;
+  }
+
+  camera = player.x - W * 0.35;
+}
+
+// DIBUJAR MUNDO
+function drawWorld() {
+  const sky = ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,"#142b43");
+  sky.addColorStop(1,"#60928d");
+
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,W,H);
+
+  // Luna
+  ctx.fillStyle = "#d9efff";
+  ctx.beginPath();
+  ctx.arc(W * 0.8, H * 0.2, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Montañas
+  ctx.fillStyle = "#263f48";
+  for (let i = -1; i < 7; i++) {
+    let x = i * 220 - (camera * 0.3 % 220);
+    ctx.beginPath();
+    ctx.moveTo(x, H * 0.65);
+    ctx.lineTo(x + 110, H * 0.35);
+    ctx.lineTo(x + 240, H * 0.65);
+    ctx.fill();
+  }
+
+  // Terreno
+  ctx.beginPath();
+  ctx.moveTo(0,H);
+
+  for (let x = 0; x <= W; x += 5) {
+    ctx.lineTo(x, terrain(x + camera));
+  }
+
+  ctx.lineTo(W,H);
+  ctx.closePath();
+
+  ctx.fillStyle = "#244c35";
+  ctx.fill();
+
+  // Superficie de tierra
+  ctx.strokeStyle = "#65a65c";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // Árboles
+  for (let i = -2; i < 12; i++) {
+    let worldX = i * 180;
+    let x = worldX - camera;
+    let y = terrain(worldX);
+
+    ctx.fillStyle = "#513c2d";
+    ctx.fillRect(x - 8, y - 75, 16, 75);
+
+    ctx.fillStyle = "#174d37";
+    ctx.beginPath();
+    ctx.arc(x, y - 80, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#286e45";
+    ctx.beginPath();
+    ctx.arc(x - 12, y - 95, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// DIBUJAR JUGADOR
+function drawPlayer() {
+  const x = player.x - camera;
+  const y = player.y;
+
+  // Cuerpo
+  ctx.fillStyle = "#d5e4e8";
+  ctx.fillRect(x, y + 12, player.w, 27);
+
+  // Cabeza
+  ctx.fillStyle = "#e9b98e";
+  ctx.fillRect(x + 5, y, 20, 17);
+
+  // Cabello
+  ctx.fillStyle = "#26313a";
+  ctx.fillRect(x + 4, y - 2, 22, 7);
+
+  // Piernas
+  ctx.fillStyle = "#263e59";
+  ctx.fillRect(x + 3, y + 39, 10, 9);
+  ctx.fillRect(x + 17, y + 39, 10, 9);
+}
+
+// BUCLE PRINCIPAL
+function loop() {
+  update();
+  drawWorld();
+  drawPlayer();
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
